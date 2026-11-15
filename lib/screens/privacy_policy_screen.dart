@@ -119,8 +119,14 @@ class PrivacyPolicyScreen extends StatelessWidget {
             ),
             _buildPolicySection(
               context,
+              icon: Icons.child_care_outlined,
+              title: '5. Child Safety Standards & CSAE Prohibition',
+              content: 'Social Booster has a strict ZERO-TOLERANCE policy regarding Child Sexual Abuse Material (CSAM) and Child Sexual Abuse and Exploitation (CSAE). Any user attempting to share, promote, or link to content violating child safety or exploiting minors will face immediate, permanent account termination and will be reported directly to law enforcement authorities and NCMEC. Users can report any suspicious campaign or link immediately via the in-app support ticketing system.',
+            ),
+            _buildPolicySection(
+              context,
               icon: Icons.delete_outline,
-              title: '5. Data Deletion Rights',
+              title: '6. Data Deletion Rights',
               content: 'You hold the right to request deletion of your account and all associated personal data from our systems at any time. Simply reach out via the Support & Help Desk menu, and our team will handle your request promptly.',
             ),
             const SizedBox(height: 16),

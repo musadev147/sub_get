@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:sub_get/mock_database.dart';
 import 'package:sub_get/theme.dart';
 import 'package:sub_get/services/auth_service.dart';
 
@@ -60,7 +59,18 @@ class _SignUpScreenState extends State<SignUpScreen> {
         password,
       );
       if (mounted) {
-        Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Account created! Please enter the 6-digit OTP sent to your Gmail.'),
+            backgroundColor: AppTheme.secondary,
+            duration: Duration(seconds: 4),
+          ),
+        );
+        Navigator.pushReplacementNamed(
+          context,
+          '/verify_email',
+          arguments: email,
+        );
       }
     } catch (e) {
       if (mounted) {

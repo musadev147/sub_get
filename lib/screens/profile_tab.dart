@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:sub_get/mock_database.dart' hide AppUser;
 import 'package:sub_get/theme.dart';
 import 'package:sub_get/services/firestore_service.dart';
+import 'package:sub_get/widgets/premium_options_drawer.dart';
 
 import '../services/auth_service.dart';
 
@@ -25,6 +26,44 @@ class ProfileTab extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'My Profile',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [AppTheme.primary, Color(0xFF8B5CF6)],
+                      ),
+                      borderRadius: BorderRadius.circular(15),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppTheme.primary.withOpacity(0.28),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: IconButton(
+                      tooltip: 'More options',
+                      onPressed: () =>
+                          showPremiumOptionsDrawer(context, user: user),
+                      icon: const Icon(
+                        Icons.more_horiz_rounded,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
               // User Information Card
               Container(
                 padding: const EdgeInsets.all(20),
@@ -40,14 +79,22 @@ class ProfileTab extends StatelessWidget {
                       children: [
                         CircleAvatar(
                           radius: 40,
-                          backgroundColor: AppTheme.primaryLight.withOpacity(0.2),
-                          backgroundImage: user.imageBase64 != null 
+                          backgroundColor: AppTheme.primaryLight.withOpacity(
+                            0.2,
+                          ),
+                          backgroundImage: user.imageBase64 != null
                               ? MemoryImage(base64Decode(user.imageBase64!))
                               : null,
-                          child: user.imageBase64 == null ? Text(
-                            user.name.substring(0, 1).toUpperCase(),
-                            style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: AppTheme.primaryLight),
-                          ) : null,
+                          child: user.imageBase64 == null
+                              ? Text(
+                                  user.name.substring(0, 1).toUpperCase(),
+                                  style: const TextStyle(
+                                    fontSize: 32,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppTheme.primaryLight,
+                                  ),
+                                )
+                              : null,
                         ),
                         Container(
                           padding: const EdgeInsets.all(4),
@@ -57,7 +104,11 @@ class ProfileTab extends StatelessWidget {
                           ),
                           child: InkWell(
                             onTap: () => _showEditProfileDialog(context, user),
-                            child: const Icon(Icons.edit, size: 20, color: AppTheme.accent),
+                            child: const Icon(
+                              Icons.edit,
+                              size: 20,
+                              color: AppTheme.accent,
+                            ),
                           ),
                         ),
                       ],
@@ -68,24 +119,37 @@ class ProfileTab extends StatelessWidget {
                       children: [
                         Text(
                           user.name,
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         const SizedBox(width: 4),
                         InkWell(
                           onTap: () => _showEditProfileDialog(context, user),
-                          child: const Icon(Icons.edit, size: 16, color: AppTheme.textSecondary),
+                          child: const Icon(
+                            Icons.edit,
+                            size: 16,
+                            color: AppTheme.textSecondary,
+                          ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 6),
                     Text(
                       user.email,
-                      style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+                      style: const TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 13,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       user.phone,
-                      style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+                      style: const TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 13,
+                      ),
                     ),
                   ],
                 ),
@@ -98,9 +162,13 @@ class ProfileTab extends StatelessWidget {
                   return StreamBuilder<List<Campaign>>(
                     stream: FirestoreService().getActiveCampaigns(),
                     builder: (context, campaignsSnapshot) {
-                      final completedCount = completedSnapshot.data?.length ?? 0;
+                      final completedCount =
+                          completedSnapshot.data?.length ?? 0;
                       final totalActive = campaignsSnapshot.data?.length ?? 0;
-                      final pendingCount = (totalActive - completedCount).clamp(0, 9999);
+                      final pendingCount = (totalActive - completedCount).clamp(
+                        0,
+                        9999,
+                      );
 
                       return Row(
                         children: [
@@ -130,8 +198,8 @@ class ProfileTab extends StatelessWidget {
                 },
               ),
               const SizedBox(height: 24),
-              // Menu Options
 
+              // Menu Options
               _buildMenuItem(
                 context,
                 title: 'Notifications',
@@ -168,18 +236,30 @@ class ProfileTab extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     side: const BorderSide(color: Colors.redAccent),
                     padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                   ),
                   icon: const Icon(Icons.logout, color: Colors.redAccent),
-                  label: const Text('Log Out', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+                  label: const Text(
+                    'Log Out',
+                    style: TextStyle(
+                      color: Colors.redAccent,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   onPressed: () {
                     showDialog(
                       context: context,
                       builder: (context) => AlertDialog(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
                         backgroundColor: AppTheme.cardBg,
                         title: const Text('Log Out'),
-                        content: const Text('Are you sure you want to logout from your account?'),
+                        content: const Text(
+                          'Are you sure you want to logout from your account?',
+                        ),
                         actions: [
                           TextButton(
                             onPressed: () => Navigator.pop(context),
@@ -190,10 +270,16 @@ class ProfileTab extends StatelessWidget {
                               Navigator.pop(context);
                               await AuthService().logout();
                               if (context.mounted) {
-                                Navigator.pushReplacementNamed(context, '/login');
+                                Navigator.pushReplacementNamed(
+                                  context,
+                                  '/login',
+                                );
                               }
                             },
-                            child: const Text('Log Out', style: TextStyle(color: Colors.redAccent)),
+                            child: const Text(
+                              'Log Out',
+                              style: TextStyle(color: Colors.redAccent),
+                            ),
                           ),
                         ],
                       ),
@@ -263,9 +349,19 @@ class ProfileTab extends StatelessWidget {
         child: ListTile(
           onTap: onTap,
           leading: Icon(icon, color: iconColor, size: 26),
-          title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-          subtitle: Text(subtitle, style: const TextStyle(color: AppTheme.textSecondary, fontSize: 11)),
-          trailing: const Icon(Icons.chevron_right, color: AppTheme.textSecondary, size: 20),
+          title: Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          ),
+          subtitle: Text(
+            subtitle,
+            style: const TextStyle(color: AppTheme.textSecondary, fontSize: 11),
+          ),
+          trailing: const Icon(
+            Icons.chevron_right,
+            color: AppTheme.textSecondary,
+            size: 20,
+          ),
         ),
       ),
     );
@@ -282,7 +378,9 @@ class ProfileTab extends StatelessWidget {
           builder: (context, setState) {
             return AlertDialog(
               backgroundColor: AppTheme.cardBg,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
               title: const Text('Edit Profile'),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -290,7 +388,10 @@ class ProfileTab extends StatelessWidget {
                   GestureDetector(
                     onTap: () async {
                       final ImagePicker picker = ImagePicker();
-                      final XFile? image = await picker.pickImage(source: ImageSource.gallery, imageQuality: 50);
+                      final XFile? image = await picker.pickImage(
+                        source: ImageSource.gallery,
+                        imageQuality: 50,
+                      );
                       if (image != null) {
                         final bytes = await image.readAsBytes();
                         setState(() {
@@ -301,16 +402,26 @@ class ProfileTab extends StatelessWidget {
                     child: CircleAvatar(
                       radius: 40,
                       backgroundColor: AppTheme.primaryLight.withOpacity(0.2),
-                      backgroundImage: newImageBase64 != null 
+                      backgroundImage: newImageBase64 != null
                           ? MemoryImage(base64Decode(newImageBase64!))
                           : null,
                       child: newImageBase64 == null
-                          ? const Icon(Icons.camera_alt, color: AppTheme.primaryLight, size: 30)
+                          ? const Icon(
+                              Icons.camera_alt,
+                              color: AppTheme.primaryLight,
+                              size: 30,
+                            )
                           : null,
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text('Tap image to change', style: TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
+                  const Text(
+                    'Tap image to change',
+                    style: TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
                   const SizedBox(height: 20),
                   TextField(
                     controller: nameController,
@@ -341,7 +452,7 @@ class ProfileTab extends StatelessWidget {
                 ),
               ],
             );
-          }
+          },
         );
       },
     );

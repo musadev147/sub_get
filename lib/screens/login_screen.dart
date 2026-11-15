@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:sub_get/mock_database.dart';
 import 'package:sub_get/theme.dart';
 import 'package:sub_get/services/auth_service.dart';
 
@@ -41,12 +40,51 @@ class _LoginScreenState extends State<LoginScreen> {
         }
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Login failed: ${e.toString()}'),
-              backgroundColor: Colors.redAccent,
-            ),
-          );
+          if (e.toString().contains('EMAIL_NOT_VERIFIED')) {
+            showDialog(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                backgroundColor: AppTheme.cardBg,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                title: const Row(
+                  children: [
+                    Icon(Icons.mark_email_unread_outlined, color: Colors.amber, size: 28),
+                    SizedBox(width: 10),
+                    Expanded(child: Text('Email Not Verified', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+                  ],
+                ),
+                content: Text(
+                  'Your account ($email) is not verified yet. A 6-digit OTP code and verification link have been sent to your Gmail.',
+                  style: const TextStyle(color: AppTheme.textSecondary, fontSize: 14),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Cancel', style: TextStyle(color: AppTheme.textSecondary)),
+                  ),
+                  ElevatedButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      Navigator.pushNamed(
+                        context,
+                        '/verify_email',
+                        arguments: email,
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryLight),
+                    child: const Text('Verify OTP Now'),
+                  ),
+                ],
+              ),
+            );
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Login failed: ${e.toString()}'),
+                backgroundColor: Colors.redAccent,
+              ),
+            );
+          }
         }
       } finally {
         if (mounted) {

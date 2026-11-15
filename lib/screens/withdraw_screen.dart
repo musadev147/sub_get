@@ -36,7 +36,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
       final user = await AuthService().getUser();
       if (user == null) return;
 
-      final amount = int.parse(_amountController.text.trim());
+      final amount = double.parse(_amountController.text.trim());
 
       try {
         await FirestoreService().requestWithdrawal(
@@ -85,7 +85,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Withdraw BTC'),
+        title: const Text('Withdraw Earnings'),
       ),
       body: StreamBuilder<AppUser?>(
         stream: AuthService().getUserStream(),
@@ -96,7 +96,14 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
           final user = snapshot.data;
           if (user == null) return const SizedBox.shrink();
 
-          final int minWithdraw = 1000; // Define your min withdraw logic here
+          final double minWithdraw = 50.0; // 50 Cent minimum withdraw
+
+          String formatCoins(double val) {
+            if (val == val.truncateToDouble()) {
+              return val.toStringAsFixed(1);
+            }
+            return val.toStringAsFixed(2);
+          }
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(20),
@@ -123,7 +130,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                             const Icon(Icons.monetization_on, color: AppTheme.accent, size: 26),
                             const SizedBox(width: 6),
                             Text(
-                              '${user.coin} BTC',
+                              '${formatCoins(user.coin)} Cent',
                               style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: AppTheme.accent),
                             ),
                           ],
@@ -136,7 +143,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
-                              'Minimum Withdraw: $minWithdraw BTC',
+                              'Minimum Withdraw: ${formatCoins(minWithdraw)} Cent',
                               style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
                             ),
                           ),
@@ -169,18 +176,18 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                   // Amount
                   TextFormField(
                     controller: _amountController,
-                    keyboardType: TextInputType.number,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     decoration: const InputDecoration(
-                      labelText: 'Amount of BTC',
-                      hintText: 'e.g. 1000',
+                      labelText: 'Amount in Cents (¢)',
+                      hintText: 'e.g. 50',
                       prefixIcon: Icon(Icons.monetization_on_outlined),
                     ),
                     validator: (v) {
-                      if (v == null || v.isEmpty) return 'Please enter BTC amount';
-                      final num = int.tryParse(v);
-                      if (num == null) return 'Enter a valid number';
-                      if (num < minWithdraw) return 'Below minimum withdraw limit';
-                      if (num > user.coin) return 'Insufficient BTC balance';
+                      if (v == null || v.isEmpty) return 'Please enter amount';
+                      final numVal = double.tryParse(v);
+                      if (numVal == null) return 'Enter a valid number';
+                      if (numVal < minWithdraw) return 'Below minimum withdraw limit (${formatCoins(minWithdraw)} Cent)';
+                      if (numVal > user.coin) return 'Insufficient balance';
                       return null;
                     },
                   ),

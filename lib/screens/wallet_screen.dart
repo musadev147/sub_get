@@ -1,7 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:sub_get/mock_database.dart' hide AppUser;
 import 'package:sub_get/services/firestore_service.dart';
 import 'package:sub_get/services/auth_service.dart';
 import 'package:sub_get/theme.dart';
@@ -23,96 +22,114 @@ class WalletScreen extends StatelessWidget {
         // Calculate today's earn & total earn
         final now = DateTime.now();
         final todayStart = DateTime(now.year, now.month, now.day);
-        
-        final userTrans = MockDatabase().transactions.where((t) => t.userId == user.id);
 
-        final todayEarn = userTrans
-            .where((t) => t.type == 'reward' && t.createdAt.isAfter(todayStart))
-            .fold(0, (sum, t) => sum + t.coin);
+        return StreamBuilder<QuerySnapshot>(
+          stream: FirestoreService().getUserTaskAttempts(user.id),
+          builder: (context, attemptsSnapshot) {
+            double todayEarn = 0.0;
+            double totalEarn = 0.0;
 
-        final totalEarn = userTrans
-            .where((t) => t.type == 'reward')
-            .fold(0, (sum, t) => sum + t.coin);
+            final docs = attemptsSnapshot.data?.docs ?? [];
+            for (var doc in docs) {
+              final data = doc.data() as Map<String, dynamic>;
+              final earned = (data['earnedCoin'] is num)
+                  ? (data['earnedCoin'] as num).toDouble()
+                  : (double.tryParse(data['earnedCoin']?.toString() ?? '0.3') ?? 0.3);
+              totalEarn += earned;
+              if (data['completedAt'] != null && data['completedAt'] is Timestamp) {
+                final date = (data['completedAt'] as Timestamp).toDate();
+                if (date.isAfter(todayStart)) {
+                  todayEarn += earned;
+                }
+              }
+            }
 
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 16),
-              // Balance Header Card
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  gradient: AppTheme.primaryGradient,
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.primary.withOpacity(0.3),
-                      blurRadius: 16,
-                      offset: const Offset(0, 8),
+            String formatCoins(double val) {
+              if (val == val.truncateToDouble()) {
+                return val.toStringAsFixed(1);
+              }
+              return val.toStringAsFixed(2);
+            }
+
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 16),
+                  // Balance Header Card
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      gradient: AppTheme.primaryGradient,
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppTheme.primary.withValues(alpha: 0.3),
+                          blurRadius: 16,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                child: Column(
-                  children: [
-                    const Text(
-                      'CURRENT BALANCE',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    child: Column(
                       children: [
-                        const Icon(Icons.monetization_on, color: AppTheme.accent, size: 36),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${user.coin}',
-                          style: const TextStyle(
-                            fontSize: 36,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.white,
+                        const Text(
+                          'CURRENT BALANCE',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.5,
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        Column(
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
+                            const Icon(Icons.monetization_on, color: AppTheme.accent, size: 36),
+                            const SizedBox(width: 8),
                             Text(
-                              '$todayEarn',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white),
+                              '${formatCoins(user.coin)} Cent',
+                              style: const TextStyle(
+                                fontSize: 32,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white,
+                              ),
                             ),
-                            const SizedBox(height: 4),
-                            const Text('Today Earned', style: TextStyle(color: Colors.white70, fontSize: 11)),
                           ],
                         ),
-                        Container(width: 1, height: 30, color: Colors.white24),
-                        Column(
+                        const SizedBox(height: 24),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
-                            Text(
-                              '$totalEarn',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white),
+                            Column(
+                              children: [
+                                Text(
+                                  '${formatCoins(todayEarn)}¢',
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text('Today Earned', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                              ],
                             ),
-                            const SizedBox(height: 4),
-                            const Text('Total Earned', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                            Container(width: 1, height: 30, color: Colors.white24),
+                            Column(
+                              children: [
+                                Text(
+                                  '${formatCoins(totalEarn)}¢',
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text('Total Earned', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                              ],
+                            ),
                           ],
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-              Row(
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
@@ -260,5 +277,7 @@ class WalletScreen extends StatelessWidget {
         );
       },
     );
-  }
+  },
+);
+}
 }

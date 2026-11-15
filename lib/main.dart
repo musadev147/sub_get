@@ -18,11 +18,13 @@ import 'package:sub_get/screens/support_screen.dart';
 import 'package:sub_get/screens/email_verification_screen.dart';
 import 'package:sub_get/services/push_notification_service.dart';
 import 'package:sub_get/screens/privacy_policy_screen.dart';
+import 'package:sub_get/screens/courses_screen.dart';
+import 'package:sub_get/screens/admin_courses_screen.dart';
 import 'package:sub_get/firebase_options.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
+
   // Initialize Firebase
   try {
     if (Firebase.apps.isEmpty) {
@@ -35,10 +37,10 @@ void main() async {
   } catch (e) {
     debugPrint("Firebase initialization failed: $e");
   }
-  
+
   // Initialize Mobile Ads
   await MobileAds.instance.initialize();
-  
+
   // Initialize local DB and preferences state notifier
   final db = MockDatabase();
   await db.init();
@@ -71,6 +73,8 @@ class MyApp extends StatelessWidget {
         '/support': (context) => const SupportScreen(),
         '/verify_email': (context) => const EmailVerificationScreen(),
         '/privacy_policy': (context) => const PrivacyPolicyScreen(),
+        '/courses': (context) => const CoursesScreen(),
+        '/admin_courses': (context) => const AdminCoursesScreen(),
       },
     );
   }

@@ -3,7 +3,6 @@ import 'package:sub_get/theme.dart';
 import 'package:sub_get/mock_database.dart' hide AppUser;
 import 'package:sub_get/services/firestore_service.dart';
 import 'package:sub_get/services/auth_service.dart';
-import 'package:sub_get/services/firestore_service.dart';
 
 class CreateCampaignScreen extends StatefulWidget {
   const CreateCampaignScreen({super.key});
@@ -16,11 +15,11 @@ class _CreateCampaignScreenState extends State<CreateCampaignScreen> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _linkController = TextEditingController();
-  final _rewardController = TextEditingController(text: '100');
+  final _rewardController = TextEditingController(text: '0.3');
   final _workersController = TextEditingController(text: '50');
   final _stayController = TextEditingController(text: '20');
   final _instructionController = TextEditingController(
-    text: '1. Click Start Task to open the link.\n2. Complete the required action.\n3. Stay at least 20 seconds.\n4. Return and claim coins.',
+    text: '1. Click Start Task to open the link.\n2. Complete the required action.\n3. Stay at least 20 seconds.\n4. Return and claim 0.3¢.',
   );
 
   String? _selectedType;
@@ -75,7 +74,7 @@ class _CreateCampaignScreenState extends State<CreateCampaignScreen> {
         mainLink = links.first; // Fallback to first link for standard link field
       }
 
-      final reward = int.parse(_rewardController.text.trim());
+      final reward = double.tryParse(_rewardController.text.trim()) ?? 0.3;
       final workers = int.parse(_workersController.text.trim());
       final stay = int.parse(_stayController.text.trim());
       final instruction = _instructionController.text.trim();

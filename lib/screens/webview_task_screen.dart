@@ -33,7 +33,7 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
   Timer? _timer;
   bool _completed = false;
   bool _isVerifying = false;
-  int _currentBalance = 0;
+  double _currentBalance = 0.0;
   bool _isLoading = true;
   bool _isGoogleLoggedIn = true; // Start true to prevent flashing red banner while checking
   BannerAd? _bannerAd;
@@ -346,7 +346,7 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
         if (success) {
           if (widget.autoPlayCampaigns != null && widget.autoPlayIndex < widget.autoPlayCampaigns!.length - 1) {
              ScaffoldMessenger.of(context).showSnackBar(
-               SnackBar(content: Text('Task Completed! Earned ${widget.campaign.rewardCoin} coins. Starting next task...'), backgroundColor: Colors.green),
+               SnackBar(content: Text('Task Completed! Earned +${widget.campaign.rewardCoin} Cent. Starting next task...'), backgroundColor: Colors.green),
              );
              Navigator.pushReplacement(
                 context,
@@ -376,7 +376,7 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
                  content: Text(
                    isAutoPlayEnd 
                      ? 'You have successfully completed all available tasks in this category!'
-                     : 'You watched all videos and earned ${widget.campaign.rewardCoin} coins.',
+                     : 'You watched the video and earned +${widget.campaign.rewardCoin} Cent (0.3¢).',
                    textAlign: TextAlign.center,
                  ),
                  actions: [
@@ -602,8 +602,8 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
                           const Icon(Icons.monetization_on, color: Colors.amber, size: 20),
                           const SizedBox(width: 4),
                           Text(
-                            '${widget.campaign.rewardCoin}',
-                            style: const TextStyle(color: Colors.black, fontSize: 16),
+                            '+${widget.campaign.rewardCoin}¢',
+                            style: const TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.bold),
                           ),
                         ],
                       ),
@@ -621,13 +621,13 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
                               textBaseline: TextBaseline.alphabetic,
                               children: [
                                 Text(
-                                  '$_currentBalance',
-                                  style: const TextStyle(color: Colors.black, fontSize: 24, fontWeight: FontWeight.w300),
+                                  _currentBalance.toStringAsFixed(2),
+                                  style: const TextStyle(color: Colors.black, fontSize: 22, fontWeight: FontWeight.bold),
                                 ),
                                 const SizedBox(width: 4),
                                 const Text(
-                                  'coins',
-                                  style: TextStyle(color: Colors.black54, fontSize: 14),
+                                  '¢',
+                                  style: TextStyle(color: Colors.black87, fontSize: 16, fontWeight: FontWeight.bold),
                                 ),
                               ],
                             ),

@@ -509,7 +509,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> with WidgetsBindi
                               const Icon(Icons.monetization_on, color: AppTheme.accent),
                               const SizedBox(height: 4),
                               Text(
-                                '${campaign.rewardCoin} Coins',
+                                '+${campaign.rewardCoin} Cent',
                                 style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.accent),
                               ),
                             ],

@@ -1,0 +1,15 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /course_videos/{fileName} {
+      allow read: if true;
+      allow create: if request.auth != null
+                    && request.auth.token.admin == true
+                    && request.resource.size < 500 * 1024 * 1024
+                    && request.resource.contentType.matches('video/.*');
+      allow delete: if request.auth != null
+                    && request.auth.token.admin == true;
+      allow update: if false;
+    }
+  }
+}

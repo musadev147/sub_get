@@ -412,7 +412,7 @@ class _WorkTabState extends State<WorkTab> {
                                         const Icon(Icons.monetization_on, color: AppTheme.accent, size: 16),
                                         const SizedBox(width: 4),
                                         Text(
-                                          '${campaign.rewardCoin} Coins',
+                                          '+${campaign.rewardCoin} Cent',
                                           style: const TextStyle(
                                             color: AppTheme.accent,
                                             fontWeight: FontWeight.bold,

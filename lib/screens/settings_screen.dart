@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sub_get/theme.dart';
 import 'package:sub_get/mock_database.dart' hide AppUser;
 import 'package:sub_get/services/auth_service.dart';
+import 'package:sub_get/services/app_update_service.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -14,6 +15,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _pushNotifications = true;
   bool _emailAlerts = false;
   bool _highPayingOnly = false;
+  bool _isCheckingUpdate = false;
 
   @override
   Widget build(BuildContext context) {
@@ -215,6 +217,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
               ),
+              const SizedBox(height: 16),
+              // In-App Update Card
+              Container(
+                decoration: BoxDecoration(
+                  color: AppTheme.cardBg,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+                ),
+                child: ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primary.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.system_update_rounded, color: AppTheme.primaryLight, size: 22),
+                  ),
+                  title: const Text('Check for Updates', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                  subtitle: const Text('Social Booster v1.0.3 (Build 5)', style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                  trailing: _isCheckingUpdate
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primaryLight),
+                        )
+                      : const Icon(Icons.arrow_forward_ios, size: 14, color: AppTheme.textSecondary),
+                  onTap: _isCheckingUpdate
+                      ? null
+                      : () async {
+                          setState(() => _isCheckingUpdate = true);
+                          await AppUpdateService().checkForUpdate(context, showNoUpdateDialog: true);
+                          if (mounted) {
+                            setState(() => _isCheckingUpdate = false);
+                          }
+                        },
+                ),
+              ),
               const SizedBox(height: 24),
               // System Info
               Container(
@@ -227,7 +266,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: const Column(
                   children: [
                     Text(
-                      'Social Booster App Version v1.0.0',
+                      'Social Booster App Version v1.0.3',
                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                     ),
                     SizedBox(height: 6),

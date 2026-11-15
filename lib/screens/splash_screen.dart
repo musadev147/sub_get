@@ -35,9 +35,14 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     if (!mounted) return;
     
     if (AuthService().currentUserId != null) {
-      Navigator.pushReplacementNamed(context, '/home');
+      final isVerified = await AuthService().isUserVerified();
+      if (isVerified) {
+        if (mounted) Navigator.pushReplacementNamed(context, '/home');
+      } else {
+        if (mounted) Navigator.pushReplacementNamed(context, '/login');
+      }
     } else {
-      Navigator.pushReplacementNamed(context, '/login');
+      if (mounted) Navigator.pushReplacementNamed(context, '/login');
     }
   }
 

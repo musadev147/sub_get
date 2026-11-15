@@ -10,7 +10,7 @@ class AppUser {
   String name;
   final String email;
   final String phone;
-  int coin;
+  double coin;
   String status; // 'active', 'blocked'
   final DateTime createdAt;
   String? imageBase64;
@@ -42,7 +42,7 @@ class AppUser {
         name: json['name'],
         email: json['email'],
         phone: json['phone'],
-        coin: json['coin'],
+        coin: (json['coin'] is num) ? (json['coin'] as num).toDouble() : (double.tryParse(json['coin']?.toString() ?? '0.0') ?? 0.0),
         status: json['status'],
         createdAt: DateTime.parse(json['createdAt']),
         imageBase64: json['imageBase64'],
@@ -54,7 +54,7 @@ class Campaign {
   final String title;
   final String link;
   final String type; // 'Facebook Like', 'YouTube Watch', etc.
-  final int rewardCoin;
+  final double rewardCoin;
   final int stayTime; // seconds
   final String instruction;
   String status; // 'pending', 'active', 'rejected'
@@ -110,13 +110,13 @@ class Campaign {
         title: json['title'],
         link: json['link'],
         type: json['type'],
-        rewardCoin: json['rewardCoin'],
-        stayTime: json['stayTime'],
-        instruction: json['instruction'],
-        status: json['status'],
-        createdBy: json['createdBy'],
+        rewardCoin: (json['rewardCoin'] is num) ? (json['rewardCoin'] as num).toDouble() : (double.tryParse(json['rewardCoin']?.toString() ?? '0.3') ?? 0.3),
+        stayTime: json['stayTime'] ?? 20,
+        instruction: json['instruction'] ?? '',
+        status: json['status'] ?? 'active',
+        createdBy: json['createdBy'] ?? '',
         createdAt: DateTime.parse(json['createdAt']),
-        totalWorkers: json['totalWorkers'],
+        totalWorkers: json['totalWorkers'] ?? 100,
         completedWorkers: json['completedWorkers'] ?? 0,
         views: json['views'],
         likes: json['likes'],
@@ -133,7 +133,7 @@ class TaskAttempt {
   final DateTime startTime;
   DateTime? finishTime;
   int staySeconds;
-  final int rewardCoin;
+  final double rewardCoin;
   bool verified;
 
   TaskAttempt({
@@ -168,7 +168,7 @@ class TaskAttempt {
         startTime: DateTime.parse(json['startTime']),
         finishTime: json['finishTime'] != null ? DateTime.parse(json['finishTime']) : null,
         staySeconds: json['staySeconds'],
-        rewardCoin: json['rewardCoin'],
+        rewardCoin: (json['rewardCoin'] is num) ? (json['rewardCoin'] as num).toDouble() : (double.tryParse(json['rewardCoin']?.toString() ?? '0.3') ?? 0.3),
         verified: json['verified'],
       );
 }
@@ -176,7 +176,7 @@ class TaskAttempt {
 class WalletTransaction {
   final String id;
   final String userId;
-  final int coin;
+  final double coin;
   final String type; // 'reward', 'withdraw_request', 'withdraw_approved', 'withdraw_rejected', 'campaign_create', 'campaign_refund'
   final String description;
   final DateTime createdAt;
@@ -211,7 +211,7 @@ class WalletTransaction {
   factory WalletTransaction.fromJson(Map<String, dynamic> json) => WalletTransaction(
         id: json['id'],
         userId: json['userId'],
-        coin: json['coin'],
+        coin: (json['coin'] is num) ? (json['coin'] as num).toDouble() : (double.tryParse(json['coin']?.toString() ?? '0.0') ?? 0.0),
         type: json['type'],
         description: json['description'],
         createdAt: DateTime.parse(json['createdAt']),
@@ -408,7 +408,7 @@ class MockDatabase extends ChangeNotifier {
         title: 'Like this Facebook Post',
         link: 'https://facebook.com',
         type: 'Facebook Like',
-        rewardCoin: 100,
+        rewardCoin: 0.3,
         stayTime: 20,
         instruction: '1. Click start.\n2. Like the linked post.\n3. Stay at least 20 seconds.\n4. Return and verify.',
         status: 'active',
@@ -422,7 +422,7 @@ class MockDatabase extends ChangeNotifier {
         title: 'Subscribe & Like YouTube Video',
         link: 'https://youtube.com',
         type: 'YouTube Like',
-        rewardCoin: 150,
+        rewardCoin: 0.3,
         stayTime: 30,
         instruction: '1. Open link in YouTube.\n2. Watch for 30s.\n3. Like and subscribe.\n4. Return to claim coin.',
         status: 'active',
@@ -436,7 +436,7 @@ class MockDatabase extends ChangeNotifier {
         title: 'Read Tech News Article',
         link: 'https://google.com',
         type: 'Website Visit',
-        rewardCoin: 50,
+        rewardCoin: 0.3,
         stayTime: 20,
         instruction: '1. Visit the blog site.\n2. Scroll through the article.\n3. Wait 20 seconds.\n4. Return to app.',
         status: 'active',
@@ -450,7 +450,7 @@ class MockDatabase extends ChangeNotifier {
         title: 'Share Facebook Group Post',
         link: 'https://facebook.com',
         type: 'Facebook Share',
-        rewardCoin: 200,
+        rewardCoin: 0.3,
         stayTime: 45,
         instruction: '1. Open link.\n2. Share post to your timeline.\n3. Keep tab active for 45 seconds.\n4. Return to app.',
         status: 'active',
@@ -658,7 +658,7 @@ class MockDatabase extends ChangeNotifier {
     required String title,
     required String link,
     required String type,
-    required int rewardCoin,
+    required double rewardCoin,
     required int totalWorkers,
     required int stayTime,
     required String instruction,
@@ -715,7 +715,7 @@ class MockDatabase extends ChangeNotifier {
   // --- WITHDRAW SYSTEM ---
 
   Future<void> requestWithdraw({
-    required int coinAmount,
+    required double coinAmount,
     required String method,
     required String accountDetails,
   }) async {
