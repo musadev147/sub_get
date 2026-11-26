@@ -65,41 +65,63 @@ class AuthService {
   // Stream of Auth State changes
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
+  // Get current user
+  User? get currentUser => _auth.currentUser;
+
   // Get current user ID
   String? get currentUserId => _auth.currentUser?.uid;
+  bool get isAdminAccount =>
+      _auth.currentUser?.email?.trim().toLowerCase() == 'admin@admin.com';
 
   Future<bool> isCurrentUserAdmin() async {
     final user = _auth.currentUser;
     if (user == null) return false;
-    final token = await user.getIdTokenResult(true);
-    return token.claims?['admin'] == true;
+    if (user.email?.trim().toLowerCase() == 'admin@admin.com') return true;
+    try {
+      final token = await user.getIdTokenResult(true);
+      return token.claims?['admin'] == true;
+    } catch (_) {
+      return false;
+    }
   }
 
-  // Check if current user or specified user is verified strictly via OTP (Firestore isVerified: true)
+  // Check Firebase email verification and the Firestore OTP verification flag.
   Future<bool> isUserVerified([User? userToCheck]) async {
-    final user = userToCheck ?? _auth.currentUser;
-    if (user == null) return false;
+    final initialUser = userToCheck ?? _auth.currentUser;
+    if (initialUser == null) return false;
 
     // Admin email bypass
-    if (user.email != null &&
-        user.email!.trim().toLowerCase() == 'admin@admin.com') {
+    if (initialUser.email?.trim().toLowerCase() == 'admin@admin.com') {
       return true;
     }
 
-    // Check Firestore user doc for OTP verification flag
+    // Firebase Auth is authoritative for native verification links. Sync its
+    // verified state to Firestore so the login gate sees the same status.
     try {
-      final doc = await _db.collection('users').doc(user.uid).get();
-      if (doc.exists && doc.data() != null) {
-        final data = doc.data()!;
-        if (data['isVerified'] == true) {
-          return true;
-        }
+      await initialUser.reload();
+    } on FirebaseAuthException catch (e) {
+      debugPrint("Could not refresh Firebase user before verification check: ${e.code}");
+    }
+    final user = _auth.currentUser ?? initialUser;
+    if (user.emailVerified) {
+      try {
+        await _db.collection('users').doc(user.uid).set({
+          'isVerified': true,
+        }, SetOptions(merge: true));
+      } catch (e) {
+        debugPrint("Could not sync email verification to Firestore: $e");
       }
-    } catch (e) {
-      debugPrint("Error reading isVerified from firestore: $e");
+      return true;
     }
 
-    return false;
+    // OTP verification is also stored in Firestore; keep it as a valid path.
+    try {
+      final doc = await _db.collection('users').doc(user.uid).get();
+      return doc.exists && doc.data()?['isVerified'] == true;
+    } catch (e) {
+      debugPrint("Error reading isVerified from firestore: $e");
+      return false;
+    }
   }
 
   // Generate and send 6-digit OTP code to Firestore and send Firebase verification link
@@ -146,17 +168,20 @@ class AuthService {
   // Check if Firebase email verification link was clicked directly by user
   Future<bool> checkFirebaseEmailVerified() async {
     final user = _auth.currentUser;
-    if (user != null) {
-      await user.reload();
-      final freshUser = _auth.currentUser;
-      if (freshUser != null && freshUser.emailVerified) {
-        await _db.collection('users').doc(freshUser.uid).set({
-          'isVerified': true,
-        }, SetOptions(merge: true));
-        return true;
-      }
+    if (user == null) return false;
+
+    await user.reload();
+    final freshUser = _auth.currentUser ?? user;
+    if (!freshUser.emailVerified) return false;
+
+    try {
+      await _db.collection('users').doc(freshUser.uid).set({
+        'isVerified': true,
+      }, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint("Could not sync verified email to Firestore: $e");
     }
-    return false;
+    return true;
   }
 
   // Verify OTP code entered by user (accepts default 123456 or generated OTP)

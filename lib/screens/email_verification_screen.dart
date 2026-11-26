@@ -15,7 +15,7 @@ class EmailVerificationScreen extends StatefulWidget {
   State<EmailVerificationScreen> createState() => _EmailVerificationScreenState();
 }
 
-class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
+class _EmailVerificationScreenState extends State<EmailVerificationScreen> with WidgetsBindingObserver {
   final List<TextEditingController> _otpControllers = List.generate(6, (_) => TextEditingController());
   final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
 
@@ -31,7 +31,18 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _startResendCountdown();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _checkLinkVerification(showNotVerifiedMessage: false);
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_isCheckingLink) {
+      _checkLinkVerification(showNotVerifiedMessage: false);
+    }
   }
 
   @override
@@ -52,6 +63,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       f.dispose();
     }
     _countdownTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
@@ -180,34 +192,33 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
 
   bool _isCheckingLink = false;
 
-  Future<void> _checkLinkVerification() async {
+  Future<void> _checkLinkVerification({
+    bool showNotVerifiedMessage = true,
+  }) async {
+    if (_isCheckingLink) return;
     setState(() {
       _isCheckingLink = true;
     });
     try {
       final isVerified = await AuthService().checkFirebaseEmailVerified();
-      if (isVerified) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Email verified successfully via link! Welcome to Social Booster.'),
-              backgroundColor: AppTheme.secondary,
-            ),
-          );
-          Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
-        }
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Link not yet confirmed. Please click the link sent to your Gmail or enter the 6-digit OTP above.'),
-              backgroundColor: Colors.orangeAccent,
-            ),
-          );
-        }
+      if (isVerified && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Email verified successfully via link! Welcome to Social Booster.'),
+            backgroundColor: AppTheme.secondary,
+          ),
+        );
+        Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+      } else if (showNotVerifiedMessage && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Link not yet confirmed. Please click the link sent to your Gmail or enter the 6-digit OTP above.'),
+            backgroundColor: Colors.orangeAccent,
+          ),
+        );
       }
     } catch (e) {
-      if (mounted) {
+      if (showNotVerifiedMessage && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error checking link: $e'),
@@ -479,7 +490,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
 
               // Or verify via link
               OutlinedButton.icon(
-                onPressed: _isCheckingLink ? null : _checkLinkVerification,
+                onPressed: _isCheckingLink ? null : () => _checkLinkVerification(),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   side: const BorderSide(color: AppTheme.border),

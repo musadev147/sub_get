@@ -5,6 +5,7 @@ import 'package:sub_get/mock_database.dart' hide AppUser;
 import 'package:sub_get/theme.dart';
 import 'package:sub_get/services/firestore_service.dart';
 import 'package:sub_get/widgets/premium_options_drawer.dart';
+import 'package:sub_get/widgets/admob_banner.dart';
 
 import '../services/auth_service.dart';
 
@@ -287,7 +288,9 @@ class ProfileTab extends StatelessWidget {
                   },
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 24),
+              const AdMobBanner(),
+              const SizedBox(height: 16),
             ],
           ),
         );

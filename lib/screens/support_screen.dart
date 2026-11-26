@@ -3,6 +3,7 @@ import 'package:sub_get/mock_database.dart' hide AppUser;
 import 'package:sub_get/theme.dart';
 import 'package:sub_get/services/firestore_service.dart';
 import 'package:sub_get/services/auth_service.dart';
+import 'package:sub_get/services/support_channels_service.dart';
 
 class SupportScreen extends StatefulWidget {
   const SupportScreen({super.key});
@@ -273,53 +274,105 @@ class _SupportScreenState extends State<SupportScreen> {
         const SizedBox(height: 20),
 
         // Direct Channels Header
-        const Text(
-          'Direct Contact Channels',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppTheme.primaryLight),
-        ),
-        const SizedBox(height: 12),
-
-        // Channel Cards Row
         Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Expanded(
-              child: _buildChannelCard(
-                icon: Icons.chat_bubble_outline,
-                title: 'Telegram Support',
-                value: '@SocialBoosterSupport',
-                color: Colors.blueAccent,
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Opening Telegram Support: @SocialBoosterSupport')),
-                  );
-                },
+            const Text(
+              'Direct Contact Channels',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.primaryLight,
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _buildChannelCard(
-                icon: Icons.phone_android_outlined,
-                title: 'WhatsApp Chat',
-                value: '+880 1700-000000',
-                color: Colors.green,
+            if (AuthService().isAdminAccount)
+              InkWell(
                 onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Opening WhatsApp Chat: +8801700000000')),
-                  );
+                  Navigator.pushNamed(context, '/admin');
                 },
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.edit_note, size: 16, color: AppTheme.primaryLight),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Admin Edit',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.primaryLight,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
           ],
         ),
         const SizedBox(height: 12),
-        _buildChannelCard(
-          icon: Icons.email_outlined,
-          title: 'Official Support Email',
-          value: 'support@socialbooster.com',
-          color: AppTheme.accent,
-          onTap: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Drafting Email to support@socialbooster.com')),
+
+        // Channel Cards with Realtime Firestore Stream
+        StreamBuilder<SupportChannels>(
+          stream: SupportChannelsService.streamChannels(),
+          builder: (context, snapshot) {
+            final channels = snapshot.data ?? const SupportChannels();
+            return Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildChannelCard(
+                        icon: Icons.chat_bubble_outline,
+                        title: 'Telegram Support',
+                        value: channels.telegram,
+                        color: Colors.blueAccent,
+                        onTap: () async {
+                          final ok = await SupportChannelsService.launchTelegram(channels.telegram);
+                          if (!ok && mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Could not open Telegram: ${channels.telegram}')),
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _buildChannelCard(
+                        icon: Icons.phone_android_outlined,
+                        title: 'WhatsApp Chat',
+                        value: channels.whatsapp,
+                        color: Colors.green,
+                        onTap: () async {
+                          final ok = await SupportChannelsService.launchWhatsApp(channels.whatsapp);
+                          if (!ok && mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Could not open WhatsApp: ${channels.whatsapp}')),
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _buildChannelCard(
+                  icon: Icons.email_outlined,
+                  title: 'Official Support Email',
+                  value: channels.email,
+                  color: AppTheme.accent,
+                  onTap: () async {
+                    final ok = await SupportChannelsService.launchEmail(channels.email);
+                    if (!ok && mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Could not open email client for ${channels.email}')),
+                      );
+                    }
+                  },
+                ),
+              ],
             );
           },
         ),
@@ -399,6 +452,8 @@ class _SupportScreenState extends State<SupportScreen> {
             const SizedBox(height: 4),
             Text(
               value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: AppTheme.textSecondary, fontSize: 11),
             ),
           ],

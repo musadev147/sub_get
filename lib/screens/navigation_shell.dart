@@ -8,6 +8,8 @@ import 'package:sub_get/screens/wallet_screen.dart';
 import 'package:sub_get/services/auth_service.dart';
 import 'package:sub_get/services/app_update_service.dart';
 import 'package:sub_get/widgets/premium_options_drawer.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class NavigationShell extends StatefulWidget {
   const NavigationShell({super.key});
@@ -18,6 +20,45 @@ class NavigationShell extends StatefulWidget {
 
 class _NavigationShellState extends State<NavigationShell> {
   int _currentIndex = 0;
+  bool _telegramPromptChecked = false;
+
+  Future<void> _promptNewUserToJoinTelegram(String userId) async {
+    if (_telegramPromptChecked) return;
+    _telegramPromptChecked = true;
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'telegram_join_prompt_shown_$userId';
+    if (prefs.getBool(key) == true || !mounted) return;
+    await prefs.setBool(key, true);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final join = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Join our Telegram group'),
+          content: const Text(
+            'Join the Social Booster Telegram group for updates. Telegram will ask you to confirm the join.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Later'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Open Telegram'),
+            ),
+          ],
+        ),
+      );
+      if (join == true) {
+        await launchUrl(
+          Uri.parse('https://t.me/onlineuddekta'),
+          mode: LaunchMode.externalApplication,
+        );
+      }
+    });
+  }
 
   final List<Widget> _tabs = const [
     WorkTab(),
@@ -70,6 +111,8 @@ class _NavigationShellState extends State<NavigationShell> {
             ),
           );
         }
+
+        _promptNewUserToJoinTelegram(user.id);
 
         return ListenableBuilder(
           listenable: MockDatabase(),

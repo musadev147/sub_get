@@ -7,6 +7,7 @@ import 'package:sub_get/services/auth_service.dart';
 import 'package:sub_get/services/firestore_service.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sub_get/services/monetag_service.dart';
 
 class WebviewTaskScreen extends StatefulWidget {
   final Campaign campaign;
@@ -36,12 +37,23 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
   double _currentBalance = 0.0;
   bool _isLoading = true;
   bool _isGoogleLoggedIn = true; // Start true to prevent flashing red banner while checking
-  BannerAd? _bannerAd;
+  bool _isFacebookLoggedIn = false; // Facebook must be confirmed logged in before timer runs
+
+  bool get _isYoutubeTask {
+    final type = widget.campaign.type.toLowerCase();
+    final link = widget.campaign.link.toLowerCase();
+    return type.contains('youtube') || link.contains('youtube.com') || link.contains('youtu.be');
+  }
+
+  bool get _isFacebookTask {
+    final type = widget.campaign.type.toLowerCase();
+    final link = widget.campaign.link.toLowerCase();
+    return type.contains('facebook') || link.contains('facebook.com') || link.contains('fb.watch') || link.contains('fb.gg');
+  }
 
   @override
   void initState() {
     super.initState();
-    _loadBannerAd();
     
     _playlist = (widget.campaign.links != null && widget.campaign.links!.isNotEmpty) 
         ? widget.campaign.links! 
@@ -49,11 +61,15 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
         
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setUserAgent(
+        'Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+      )
       ..addJavaScriptChannel(
         'LoginChannel',
         onMessageReceived: (JavaScriptMessage message) async {
-          if (mounted && message.message == 'force_logout') {
-            if (_isGoogleLoggedIn) {
+          final msg = message.message;
+          if (mounted && msg == 'force_logout') {
+            if (_isGoogleLoggedIn && _isYoutubeTask) {
               final prefs = await SharedPreferences.getInstance();
               await prefs.setBool('webview_google_logged_in', false);
               setState(() {
@@ -62,19 +78,82 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
               // Send them back to login page
               _controller.loadRequest(Uri.parse('https://accounts.google.com/ServiceLogin?continue=https://m.youtube.com'));
             }
+          } else if (mounted && msg == 'facebook_logged_in') {
+            if (_isFacebookTask) {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setBool('webview_facebook_logged_in', true);
+              if (!_isFacebookLoggedIn) {
+                setState(() {
+                  _isFacebookLoggedIn = true;
+                });
+                final currentUrl = await _controller.currentUrl();
+                if (currentUrl == null || currentUrl.contains('/login') || !currentUrl.contains('facebook.com')) {
+                  _loadCurrentVideo();
+                } else {
+                  _timer?.cancel();
+                  _startTimer();
+                }
+              }
+            }
+          } else if (mounted && msg == 'facebook_logged_out') {
+            if (_isFacebookTask) {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setBool('webview_facebook_logged_in', false);
+              if (_isFacebookLoggedIn) {
+                setState(() {
+                  _isFacebookLoggedIn = false;
+                });
+              }
+            }
           }
         },
       )
       ..setNavigationDelegate(
         NavigationDelegate(
+          onNavigationRequest: (NavigationRequest request) {
+            final uri = Uri.tryParse(request.url.trim());
+            final scheme = (uri?.scheme ?? '').toLowerCase();
+
+            // Allow standard web schemes
+            if (scheme == 'http' || scheme == 'https' || scheme == 'about' || scheme == 'data') {
+              return NavigationDecision.navigate;
+            }
+
+            // Block native app deep links (e.g. fb://, intent://, market://, tg://)
+            // This prevents net::ERR_UNKNOWN_URL_SCHEME errors in WebView
+            debugPrint('Blocked deep link scheme navigation in WebView: ${request.url}');
+            return NavigationDecision.prevent;
+          },
+          onPageStarted: (String url) {
+            if (mounted) {
+              setState(() {
+                _isLoading = true;
+              });
+            }
+          },
+          onWebResourceError: (WebResourceError error) {
+            debugPrint('WebResourceError: [${error.errorCode}] ${error.description}');
+            if (mounted) {
+              setState(() {
+                _isLoading = false;
+              });
+
+              // Prevent net::ERR_UNKNOWN_URL_SCHEME error screen (e.g. from fb:// or intent://)
+              if (error.description.contains('ERR_UNKNOWN_URL_SCHEME') || error.errorCode == -10) {
+                debugPrint('Intercepted ERR_UNKNOWN_URL_SCHEME, reloading task web URL');
+                final currentTaskUrl = _playlist[_currentIndex];
+                _controller.loadRequest(Uri.parse(currentTaskUrl));
+              }
+            }
+          },
           onPageFinished: (String url) async {
             if (mounted) {
               setState(() {
                 _isLoading = false;
               });
 
-              // Check if they successfully logged in and redirected back
-              if (!_isGoogleLoggedIn && (url.startsWith('https://m.youtube.com') || url.startsWith('https://www.youtube.com'))) {
+              // Check if they successfully logged in and redirected back (YouTube only)
+              if (_isYoutubeTask && !_isGoogleLoggedIn && (url.startsWith('https://m.youtube.com') || url.startsWith('https://www.youtube.com'))) {
                 final prefs = await SharedPreferences.getInstance();
                 await prefs.setBool('webview_google_logged_in', true);
                 setState(() {
@@ -83,27 +162,173 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
                 _loadCurrentVideo(); // Load the actual task video now!
               }
 
-              // Periodically check if session expired while browsing
-              _controller.runJavaScript('''
-                setInterval(function() {
-                  try {
-                    var isGoogleOrYoutube = window.location.hostname.includes('google.com') || window.location.hostname.includes('youtube.com') || window.location.hostname.includes('youtu.be');
-                    if (isGoogleOrYoutube) {
-                      var isLoggedOut = false;
-                      var links = document.querySelectorAll('a');
-                      for (var i = 0; i < links.length; i++) {
-                        if (links[i].href.includes('ServiceLogin')) {
-                          isLoggedOut = true;
-                          break;
+              if (_isYoutubeTask) {
+                // Periodically check if session expired while browsing YouTube
+                _controller.runJavaScript('''
+                  setInterval(function() {
+                    try {
+                      var isGoogleOrYoutube = window.location.hostname.includes('google.com') || window.location.hostname.includes('youtube.com') || window.location.hostname.includes('youtu.be');
+                      if (isGoogleOrYoutube) {
+                        var isLoggedOut = false;
+                        var links = document.querySelectorAll('a');
+                        for (var i = 0; i < links.length; i++) {
+                          if (links[i].href.includes('ServiceLogin')) {
+                            isLoggedOut = true;
+                            break;
+                          }
+                        }
+                        if (isLoggedOut) {
+                          LoginChannel.postMessage('force_logout');
                         }
                       }
-                      if (isLoggedOut) {
-                        LoginChannel.postMessage('force_logout');
+                    } catch(e) {}
+                  }, 3000);
+                ''');
+              } else {
+                // For non-YouTube pages (e.g. Facebook, Website), intercept click events on app scheme links
+                // and prevent Facebook scripts from attempting to redirect to fb:// or intent://
+                _controller.runJavaScript('''
+                  try {
+                    document.addEventListener('click', function(e) {
+                      var el = e.target.closest('a');
+                      if (el && el.href) {
+                        var h = el.href.toLowerCase();
+                        if (h.startsWith('fb:') || h.startsWith('intent:') || h.startsWith('market:')) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }
                       }
-                    }
+                    }, true);
+
+                    var origAssign = window.location.assign;
+                    window.location.assign = function(url) {
+                      if (typeof url === 'string' && (url.startsWith('fb:') || url.startsWith('intent:') || url.startsWith('market:'))) {
+                        return;
+                      }
+                      if (origAssign) origAssign.apply(window.location, arguments);
+                    };
+
+                    var origReplace = window.location.replace;
+                    window.location.replace = function(url) {
+                      if (typeof url === 'string' && (url.startsWith('fb:') || url.startsWith('intent:') || url.startsWith('market:'))) {
+                        return;
+                      }
+                      if (origReplace) origReplace.apply(window.location, arguments);
+                    };
                   } catch(e) {}
-                }, 3000);
-              ''');
+                ''');
+
+                if (_isFacebookTask) {
+                  _controller.runJavaScript('''
+                    (function() {
+                      try {
+                        function checkFbAuth() {
+                          try {
+                            var url = (window.location.href || '').toLowerCase();
+                            var path = (window.location.pathname || '').toLowerCase();
+
+                            // 1. Explicit login, checkpoint, or consent URLs
+                            var isLoginUrl = path.indexOf('/login') !== -1 || 
+                                             path.indexOf('/checkpoint') !== -1 || 
+                                             url.indexOf('login_attempt') !== -1 ||
+                                             url.indexOf('next=') !== -1;
+
+                            // 2. Presence of login form inputs or submit buttons
+                            var hasPasswordInput = document.querySelector('input[type="password"], input[name="pass"]') !== null;
+                            var hasEmailInput = document.querySelector('input[name="email"], input[id="m_login_email"]') !== null;
+                            var hasLoginSubmit = document.querySelector('button[name="login"], [data-sigil="m_login_button"], button#loginbutton') !== null;
+
+                            // 3. Check for ANY "Log In" / "Login" links or buttons visible
+                            var hasLoginLinkOrBtn = false;
+                            var clickables = document.querySelectorAll('a, button, [role="button"], span');
+                            for (var i = 0; i < clickables.length; i++) {
+                              var el = clickables[i];
+                              if (el.href) {
+                                var h = el.href.toLowerCase();
+                                if (h.indexOf('/login') !== -1 || h.indexOf('login_attempt') !== -1) {
+                                  hasLoginLinkOrBtn = true;
+                                  break;
+                                }
+                              }
+                              if (el.children.length === 0 && el.innerText) {
+                                var txt = el.innerText.trim().toLowerCase();
+                                if (txt === 'log in' || txt === 'login' || txt === 'লগ ইন' || txt === 'log into facebook' || txt === 'log in to facebook') {
+                                  hasLoginLinkOrBtn = true;
+                                  break;
+                                }
+                              }
+                            }
+
+                            // 4. Check for login prompt modal or "Get the full experience" popup
+                            var bodyText = (document.body ? document.body.innerText.toLowerCase() : '');
+                            var hasLoginPromptModal = bodyText.indexOf('get the full experience') !== -1 || 
+                                                      bodyText.indexOf('log in to see more') !== -1 ||
+                                                      bodyText.indexOf('see what people are loving') !== -1 ||
+                                                      bodyText.indexOf('log into facebook') !== -1;
+
+                            // 5. Check Facebook internal modules (CurrentUserInitialData, Env)
+                            var fbModuleLoggedOut = false;
+                            try {
+                              if (window.require) {
+                                var cuid = window.require('CurrentUserInitialData');
+                                if (cuid && (cuid.USER_ID === '0' || cuid.USER_ID === 0 || !cuid.USER_ID)) {
+                                  fbModuleLoggedOut = true;
+                                }
+                                var env = window.require('Env');
+                                if (env && (env.user === '0' || env.user === 0 || !env.user)) {
+                                  fbModuleLoggedOut = true;
+                                }
+                              }
+                            } catch(e) {}
+
+                            // If ANY of these is true, the user is DEFINITELY LOGGED OUT
+                            if (isLoginUrl || hasPasswordInput || (hasEmailInput && hasLoginSubmit) || hasLoginLinkOrBtn || hasLoginPromptModal || fbModuleLoggedOut) {
+                              LoginChannel.postMessage('facebook_logged_out');
+                              return;
+                            }
+
+                            // 6. Positive proof of logged in session
+                            var hasCUser = (document.cookie && document.cookie.indexOf('c_user=') !== -1);
+                            var hasFbUserModule = false;
+                            try {
+                              if (window.require) {
+                                var cuid2 = window.require('CurrentUserInitialData');
+                                if (cuid2 && cuid2.USER_ID && cuid2.USER_ID !== '0' && cuid2.USER_ID !== 0) {
+                                  hasFbUserModule = true;
+                                }
+                                var env2 = window.require('Env');
+                                if (env2 && env2.user && env2.user !== '0' && env2.user !== 0) {
+                                  hasFbUserModule = true;
+                                }
+                              }
+                            } catch(e) {}
+
+                            var hasAuthNav = document.querySelector(
+                              'a[href*="/messages/"], ' +
+                              'a[href*="/notifications/"], ' +
+                              'a[href*="/bookmarks/"], ' +
+                              'a[href*="/me/"], ' +
+                              '[aria-label*="Messenger" i], ' +
+                              '[aria-label*="Notifications" i], ' +
+                              '[aria-label*="Facebook menu" i], ' +
+                              '[aria-label*="your profile" i], ' +
+                              '#feed, #m_newsfeed_stream, [data-sigil="m-feed-composer"]'
+                            ) !== null;
+
+                            if (hasCUser || hasFbUserModule || hasAuthNav) {
+                              LoginChannel.postMessage('facebook_logged_in');
+                            } else {
+                              LoginChannel.postMessage('facebook_logged_out');
+                            }
+                          } catch(err) {}
+                        }
+                        setInterval(checkFbAuth, 1000);
+                        checkFbAuth();
+                      } catch(e) {}
+                    })();
+                  ''');
+                }
+              }
             }
           },
         ),
@@ -115,41 +340,44 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
 
   Future<void> _checkInitialLoginState() async {
     final prefs = await SharedPreferences.getInstance();
-    bool isLogged = prefs.getBool('webview_google_logged_in') ?? false;
-    
-    if (mounted) {
-      setState(() {
-        _isGoogleLoggedIn = isLogged;
-      });
-      
-      if (!isLogged) {
-        // Force them to the Google Login page first.
-        _controller.loadRequest(Uri.parse('https://accounts.google.com/ServiceLogin?continue=https://m.youtube.com'));
-      } else {
-        // Already logged in, load the task video
-        _loadCurrentVideo();
-      }
-    }
-  }
 
-  void _loadBannerAd() {
-    _bannerAd?.dispose();
-    _bannerAd = BannerAd(
-      // Google AdMob Test Ad Unit ID for Android Banner Ad
-      adUnitId: 'ca-app-pub-3940256099942544/6300978111',
-      size: AdSize.mediumRectangle,
-      request: const AdRequest(),
-      listener: BannerAdListener(
-        onAdLoaded: (ad) {
-          debugPrint('BannerAd loaded.');
-        },
-        onAdFailedToLoad: (ad, error) {
-          debugPrint('BannerAd failed to load: $error');
-          ad.dispose();
-          _bannerAd = null;
-        },
-      ),
-    )..load();
+    if (_isYoutubeTask) {
+      bool isLogged = prefs.getBool('webview_google_logged_in') ?? false;
+      if (mounted) {
+        setState(() {
+          _isGoogleLoggedIn = isLogged;
+        });
+        if (!isLogged) {
+          // Force them to the Google Login page first.
+          _controller.loadRequest(Uri.parse('https://accounts.google.com/ServiceLogin?continue=https://m.youtube.com'));
+        } else {
+          // Already logged in, load the task video
+          _loadCurrentVideo();
+        }
+      }
+      return;
+    }
+
+    if (_isFacebookTask) {
+      bool isFbLogged = prefs.getBool('webview_facebook_logged_in') ?? false;
+      if (mounted) {
+        setState(() {
+          // Never assume logged in without verification; start paused
+          _isFacebookLoggedIn = false;
+        });
+        if (!isFbLogged) {
+          // Force Facebook Login page first
+          _timer?.cancel();
+          _controller.loadRequest(Uri.parse('https://m.facebook.com/login/'));
+        } else {
+          // Load task video; onPageFinished script will verify live if session is active
+          _loadCurrentVideo();
+        }
+      }
+      return;
+    }
+
+    _loadCurrentVideo();
   }
 
   void _advanceOrCompleteTask() {
@@ -164,81 +392,14 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
 
   void _showAdAndComplete() {
     _timer?.cancel();
-    _showBannerAdDialog();
-  }
-
-  void _showBannerAdDialog() {
-    int adCountdown = 10;
-    Timer? adTimer;
-
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            // Start countdown timer on first build
-            adTimer ??= Timer.periodic(const Duration(seconds: 1), (timer) {
-              if (adCountdown > 1) {
-                setDialogState(() {
-                  adCountdown--;
-                });
-              } else {
-                timer.cancel();
-                Navigator.pop(dialogContext); // Auto-close dialog
-                _loadBannerAd(); // Reload fresh ad for next time
-                _advanceOrCompleteTask();
-              }
-            });
-
-            return AlertDialog(
-              backgroundColor: Colors.black,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              contentPadding: const EdgeInsets.all(16),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Ad',
-                        style: TextStyle(color: Colors.white54, fontSize: 12),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.white12,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          'Closing in ${adCountdown}s',
-                          style: const TextStyle(color: Colors.white70, fontSize: 12),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  if (_bannerAd != null)
-                    SizedBox(
-                      width: 300,
-                      height: 250,
-                      child: AdWidget(ad: _bannerAd!),
-                    )
-                  else
-                    const SizedBox(
-                      width: 300,
-                      height: 250,
-                      child: Center(
-                        child: Text('Loading ad...', style: TextStyle(color: Colors.white54)),
-                      ),
-                    ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+      builder: (dialogContext) => MonetagAdDialog(
+        onFinished: () {
+          _advanceOrCompleteTask();
+        },
+      ),
     );
   }
 
@@ -249,6 +410,16 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
     });
     
     String urlStr = _playlist[_currentIndex];
+
+    // Convert Facebook URLs to mobile web URLs to prevent desktop redirect to native fb:// scheme
+    if (urlStr.contains('www.facebook.com')) {
+      urlStr = urlStr.replaceFirst('www.facebook.com', 'm.facebook.com');
+    } else if (urlStr.startsWith('https://facebook.com')) {
+      urlStr = urlStr.replaceFirst('https://facebook.com', 'https://m.facebook.com');
+    } else if (urlStr.startsWith('http://facebook.com')) {
+      urlStr = urlStr.replaceFirst('http://facebook.com', 'https://m.facebook.com');
+    }
+
     // Auto-play the video if it's youtube by appending autoplay=1, ONLY if logged in
     if (urlStr.contains('youtube.com') || urlStr.contains('youtu.be')) {
       if (_isGoogleLoggedIn) {
@@ -278,7 +449,8 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
   void _startTimer() {
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
-      if (!_isGoogleLoggedIn) return; // Pause timer if not logged in
+      if (_isYoutubeTask && !_isGoogleLoggedIn) return; // Pause timer only for YouTube task if not logged in
+      if (_isFacebookTask && !_isFacebookLoggedIn) return; // Pause timer for Facebook task if not logged in
       
       if (_timeLeft > 0) {
         setState(() {
@@ -443,14 +615,16 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    _bannerAd?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     String currentUrl = _playlist[_currentIndex];
-    final domain = Uri.parse(currentUrl).host.replaceFirst('www.', '');
+    final parsedUri = Uri.tryParse(currentUrl);
+    final domain = (parsedUri != null && parsedUri.host.isNotEmpty)
+        ? parsedUri.host.replaceFirst('www.', '')
+        : currentUrl;
 
     return WillPopScope(
       onWillPop: _onWillPop,
@@ -505,18 +679,38 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
                 child: Stack(
                   children: [
                     WebViewWidget(controller: _controller),
-                    if (!_isGoogleLoggedIn)
+                    if ((_isYoutubeTask && !_isGoogleLoggedIn) || (_isFacebookTask && !_isFacebookLoggedIn))
                       Positioned(
                         top: 0,
                         left: 0,
                         right: 0,
-                        child: Container(
-                          color: Colors.redAccent,
-                          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                          child: const Text(
-                            'Please sign in to your Google account to continue and start the timer.',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                            textAlign: TextAlign.center,
+                        child: GestureDetector(
+                          onTap: () {
+                            if (_isFacebookTask) {
+                              _controller.loadRequest(Uri.parse('https://m.facebook.com/login/'));
+                            } else if (_isYoutubeTask) {
+                              _controller.loadRequest(Uri.parse('https://accounts.google.com/ServiceLogin?continue=https://m.youtube.com'));
+                            }
+                          },
+                          child: Container(
+                            color: Colors.redAccent,
+                            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.login, color: Colors.white, size: 18),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    _isFacebookTask
+                                        ? 'Facebook-এ লগইন করুন। লগইন ছাড়া টাইম কাউন্ট হবে না।'
+                                        : 'Please sign in to your Google account to continue and start the timer.',
+                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -643,13 +837,30 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
                               textBaseline: TextBaseline.alphabetic,
                               children: [
                                 Text(
-                                  '$_timeLeft',
-                                  style: const TextStyle(color: Colors.black, fontSize: 24, fontWeight: FontWeight.w300),
+                                  ((_isYoutubeTask && !_isGoogleLoggedIn) || (_isFacebookTask && !_isFacebookLoggedIn))
+                                      ? 'PAUSED'
+                                      : '$_timeLeft',
+                                  style: TextStyle(
+                                    color: ((_isYoutubeTask && !_isGoogleLoggedIn) || (_isFacebookTask && !_isFacebookLoggedIn))
+                                        ? Colors.redAccent
+                                        : Colors.black,
+                                    fontSize: ((_isYoutubeTask && !_isGoogleLoggedIn) || (_isFacebookTask && !_isFacebookLoggedIn))
+                                        ? 18
+                                        : 24,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                                 const SizedBox(width: 4),
-                                const Text(
-                                  'seconds',
-                                  style: TextStyle(color: Colors.black54, fontSize: 14),
+                                Text(
+                                  ((_isYoutubeTask && !_isGoogleLoggedIn) || (_isFacebookTask && !_isFacebookLoggedIn))
+                                      ? '(Login required)'
+                                      : 'seconds',
+                                  style: TextStyle(
+                                    color: ((_isYoutubeTask && !_isGoogleLoggedIn) || (_isFacebookTask && !_isFacebookLoggedIn))
+                                        ? Colors.redAccent
+                                        : Colors.black54,
+                                    fontSize: 13,
+                                  ),
                                 ),
                               ],
                             ),
@@ -662,6 +873,269 @@ class _WebviewTaskScreenState extends State<WebviewTaskScreen> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class MonetagAdDialog extends StatefulWidget {
+  final VoidCallback onFinished;
+  const MonetagAdDialog({super.key, required this.onFinished});
+
+  @override
+  State<MonetagAdDialog> createState() => _MonetagAdDialogState();
+}
+
+class _MonetagAdDialogState extends State<MonetagAdDialog> {
+  WebViewController? _adController;
+  int _adCountdown = 10;
+  Timer? _timer;
+  Timer? _fallbackTimer;
+  bool _adLoaded = false;
+  bool _isTimerRunning = false;
+  String _adUrl = MonetagService.defaultDirectLink;
+
+  @override
+  void initState() {
+    super.initState();
+    _initAd();
+  }
+
+  void _initAd() async {
+    _adUrl = await MonetagService.getDirectLink();
+    final ctrl = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setUserAgent(
+        'Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+      )
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageFinished: (_) {
+            if (mounted && !_isTimerRunning) {
+              setState(() => _adLoaded = true);
+              _startCountdownTimer();
+            }
+          },
+          onWebResourceError: (error) {
+            debugPrint('Monetag ad error: ${error.description}');
+          },
+          onNavigationRequest: (request) {
+            final uri = Uri.tryParse(request.url);
+            if (uri != null && !['http', 'https'].contains(uri.scheme)) {
+              MonetagService.openDirectLink(context: context);
+              return NavigationDecision.prevent;
+            }
+            return NavigationDecision.navigate;
+          },
+        ),
+      )
+      ..loadRequest(Uri.parse(_adUrl));
+
+    if (mounted) {
+      setState(() {
+        _adController = ctrl;
+      });
+    }
+
+    // Safety fallback: If internet is slow and ad doesn't trigger onPageFinished within 10s,
+    // start countdown anyway so user never gets stuck.
+    _fallbackTimer = Timer(const Duration(seconds: 10), () {
+      if (mounted && !_isTimerRunning) {
+        setState(() => _adLoaded = true);
+        _startCountdownTimer();
+      }
+    });
+  }
+
+  void _startCountdownTimer() {
+    if (_isTimerRunning) return;
+    _isTimerRunning = true;
+    _fallbackTimer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) return;
+      if (_adCountdown > 1) {
+        setState(() => _adCountdown--);
+      } else {
+        timer.cancel();
+        Navigator.pop(context); // Close dialog
+        widget.onFinished(); // Claim reward / advance
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _fallbackTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screenHeight = MediaQuery.of(context).size.height;
+    return Dialog(
+      backgroundColor: const Color(0xFF0F172A),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+      child: Container(
+        width: double.infinity,
+        height: screenHeight * 0.78,
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            // Top Header
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF38BDF8).withOpacity(0.18),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.monetization_on_rounded,
+                    color: Color(0xFF38BDF8),
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Text(
+                  'Monetag Sponsor Ad',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
+                const Spacer(),
+                if (!_isTimerRunning)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF38BDF8).withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color(0xFF38BDF8).withOpacity(0.35),
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 10,
+                          height: 10,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Color(0xFF38BDF8),
+                          ),
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'অ্যাড লোড হচ্ছে...',
+                          style: TextStyle(
+                            color: Color(0xFF38BDF8),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF22C55E).withOpacity(0.18),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color(0xFF22C55E).withOpacity(0.4),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.timer_outlined,
+                          size: 13,
+                          color: Color(0xFF22C55E),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${_adCountdown}s পরে রিওয়ার্ড',
+                          style: const TextStyle(
+                            color: Color(0xFF22C55E),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            // Live Monetag WebView Ad
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Stack(
+                  children: [
+                    if (_adController != null)
+                      WebViewWidget(controller: _adController!)
+                    else
+                      const SizedBox.expand(),
+                    if (!_adLoaded)
+                      Container(
+                        color: const Color(0xFF1E293B),
+                        child: const Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CircularProgressIndicator(
+                                color: Color(0xFF38BDF8),
+                              ),
+                              SizedBox(height: 12),
+                              Text(
+                                'Loading Monetag Ad...',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            // Bottom Action
+            SizedBox(
+              width: double.infinity,
+              height: 40,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.open_in_new, size: 16),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF38BDF8),
+                  side: const BorderSide(color: Color(0xFF38BDF8)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                onPressed: () =>
+                    MonetagService.openDirectLink(context: context),
+                label: const Text(
+                  'Open in Browser (অফারটি বড় করে দেখুন)',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

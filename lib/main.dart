@@ -20,6 +20,7 @@ import 'package:sub_get/services/push_notification_service.dart';
 import 'package:sub_get/screens/privacy_policy_screen.dart';
 import 'package:sub_get/screens/courses_screen.dart';
 import 'package:sub_get/screens/admin_courses_screen.dart';
+import 'package:sub_get/screens/admin_portal_screen.dart';
 import 'package:sub_get/firebase_options.dart';
 
 void main() async {
@@ -75,6 +76,7 @@ class MyApp extends StatelessWidget {
         '/privacy_policy': (context) => const PrivacyPolicyScreen(),
         '/courses': (context) => const CoursesScreen(),
         '/admin_courses': (context) => const AdminCoursesScreen(),
+        '/admin_portal': (context) => const AdminPortalScreen(),
       },
     );
   }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:sub_get/mock_database.dart'; // To use the Campaign model for now
 
@@ -25,30 +26,32 @@ class FirestoreService {
         .where('status', isEqualTo: 'active')
         .snapshots()
         .map((snapshot) {
-      return snapshot.docs.map((doc) {
-        final data = doc.data();
-        return Campaign(
-          id: doc.id,
-          title: data['title'] ?? '',
-          link: data['link'] ?? '',
-          type: data['type'] ?? '',
-          rewardCoin: _parseDouble(data['rewardCoin'], 0.3),
-          stayTime: _parseInt(data['stayTime'], 20),
-          instruction: data['instruction'] ?? '',
-          status: data['status'] ?? 'active',
-          createdBy: data['createdBy'] ?? '',
-          createdAt: data['createdAt'] != null
-              ? (data['createdAt'] as Timestamp).toDate()
-              : DateTime.now(),
-          totalWorkers: _parseInt(data['totalWorkers'], 100),
-          completedWorkers: _parseInt(data['completedWorkers'], 0),
-          views: data['views'] as String?,
-          likes: data['likes'] as String?,
-          comments: data['comments'] as String?,
-          links: data['links'] != null ? List<String>.from(data['links']) : null,
-        );
-      }).toList();
-    });
+          return snapshot.docs.map((doc) {
+            final data = doc.data();
+            return Campaign(
+              id: doc.id,
+              title: data['title'] ?? '',
+              link: data['link'] ?? '',
+              type: data['type'] ?? '',
+              rewardCoin: _parseDouble(data['rewardCoin'], 0.3),
+              stayTime: _parseInt(data['stayTime'], 20),
+              instruction: data['instruction'] ?? '',
+              status: data['status'] ?? 'active',
+              createdBy: data['createdBy'] ?? '',
+              createdAt: data['createdAt'] != null
+                  ? (data['createdAt'] as Timestamp).toDate()
+                  : DateTime.now(),
+              totalWorkers: _parseInt(data['totalWorkers'], 100),
+              completedWorkers: _parseInt(data['completedWorkers'], 0),
+              views: data['views'] as String?,
+              likes: data['likes'] as String?,
+              comments: data['comments'] as String?,
+              links: data['links'] != null
+                  ? List<String>.from(data['links'])
+                  : null,
+            );
+          }).toList();
+        });
   }
 
   // Get a stream of campaigns created by a specific user
@@ -58,30 +61,32 @@ class FirestoreService {
         .where('createdBy', isEqualTo: userId)
         .snapshots()
         .map((snapshot) {
-      return snapshot.docs.map((doc) {
-        final data = doc.data();
-        return Campaign(
-          id: doc.id,
-          title: data['title'] ?? '',
-          link: data['link'] ?? '',
-          type: data['type'] ?? '',
-          rewardCoin: _parseDouble(data['rewardCoin'], 0.3),
-          stayTime: _parseInt(data['stayTime'], 20),
-          instruction: data['instruction'] ?? '',
-          status: data['status'] ?? 'pending',
-          createdBy: data['createdBy'] ?? '',
-          createdAt: data['createdAt'] != null
-              ? (data['createdAt'] as Timestamp).toDate()
-              : DateTime.now(),
-          totalWorkers: _parseInt(data['totalWorkers'], 100),
-          completedWorkers: _parseInt(data['completedWorkers'], 0),
-          views: data['views'] as String?,
-          likes: data['likes'] as String?,
-          comments: data['comments'] as String?,
-          links: data['links'] != null ? List<String>.from(data['links']) : null,
-        );
-      }).toList();
-    });
+          return snapshot.docs.map((doc) {
+            final data = doc.data();
+            return Campaign(
+              id: doc.id,
+              title: data['title'] ?? '',
+              link: data['link'] ?? '',
+              type: data['type'] ?? '',
+              rewardCoin: _parseDouble(data['rewardCoin'], 0.3),
+              stayTime: _parseInt(data['stayTime'], 20),
+              instruction: data['instruction'] ?? '',
+              status: data['status'] ?? 'pending',
+              createdBy: data['createdBy'] ?? '',
+              createdAt: data['createdAt'] != null
+                  ? (data['createdAt'] as Timestamp).toDate()
+                  : DateTime.now(),
+              totalWorkers: _parseInt(data['totalWorkers'], 100),
+              completedWorkers: _parseInt(data['completedWorkers'], 0),
+              views: data['views'] as String?,
+              likes: data['likes'] as String?,
+              comments: data['comments'] as String?,
+              links: data['links'] != null
+                  ? List<String>.from(data['links'])
+                  : null,
+            );
+          }).toList();
+        });
   }
 
   // Get a stream of campaign categories/tags
@@ -89,6 +94,17 @@ class FirestoreService {
     return _db.collection('categories').snapshots().map((snapshot) {
       return snapshot.docs.map((doc) => doc.data()['name'] as String).toList();
     });
+  }
+
+  Future<void> ensureCategoryExists(String name) async {
+    final existing = await _db
+        .collection('categories')
+        .where('name', isEqualTo: name)
+        .limit(1)
+        .get();
+    if (existing.docs.isEmpty) {
+      await _db.collection('categories').add({'name': name});
+    }
   }
 
   // Create a new campaign
@@ -125,34 +141,40 @@ class FirestoreService {
         .where('status', isEqualTo: 'pending')
         .snapshots()
         .map((snapshot) {
-      return snapshot.docs.map((doc) {
-        final data = doc.data();
-        return Campaign(
-          id: doc.id,
-          title: data['title'] ?? '',
-          link: data['link'] ?? '',
-          type: data['type'] ?? '',
-          rewardCoin: _parseDouble(data['rewardCoin'], 0.3),
-          stayTime: _parseInt(data['stayTime'], 20),
-          instruction: data['instruction'] ?? '',
-          status: data['status'] ?? 'pending',
-          createdBy: data['createdBy'] ?? '',
-          createdAt: data['createdAt'] != null
-              ? (data['createdAt'] as Timestamp).toDate()
-              : DateTime.now(),
-          totalWorkers: _parseInt(data['totalWorkers'], 100),
-          completedWorkers: _parseInt(data['completedWorkers'], 0),
-          views: data['views'] as String?,
-          likes: data['likes'] as String?,
-          comments: data['comments'] as String?,
-          links: data['links'] != null ? List<String>.from(data['links']) : null,
-        );
-      }).toList();
-    });
+          return snapshot.docs.map((doc) {
+            final data = doc.data();
+            return Campaign(
+              id: doc.id,
+              title: data['title'] ?? '',
+              link: data['link'] ?? '',
+              type: data['type'] ?? '',
+              rewardCoin: _parseDouble(data['rewardCoin'], 0.3),
+              stayTime: _parseInt(data['stayTime'], 20),
+              instruction: data['instruction'] ?? '',
+              status: data['status'] ?? 'pending',
+              createdBy: data['createdBy'] ?? '',
+              createdAt: data['createdAt'] != null
+                  ? (data['createdAt'] as Timestamp).toDate()
+                  : DateTime.now(),
+              totalWorkers: _parseInt(data['totalWorkers'], 100),
+              completedWorkers: _parseInt(data['completedWorkers'], 0),
+              views: data['views'] as String?,
+              likes: data['likes'] as String?,
+              comments: data['comments'] as String?,
+              links: data['links'] != null
+                  ? List<String>.from(data['links'])
+                  : null,
+            );
+          }).toList();
+        });
   }
 
   // Admin Approve Campaign in Firestore
-  Future<void> adminApproveCampaign(String campaignId, String createdBy, String title) async {
+  Future<void> adminApproveCampaign(
+    String campaignId,
+    String createdBy,
+    String title,
+  ) async {
     await _db.collection('campaigns').doc(campaignId).update({
       'status': 'active',
       'approvedAt': FieldValue.serverTimestamp(),
@@ -162,14 +184,20 @@ class FirestoreService {
     await _db.collection('notifications').add({
       'userId': createdBy,
       'title': 'Campaign Approved 🎉',
-      'body': 'Your campaign "$title" has been approved and is now live for users!',
+      'body':
+          'Your campaign "$title" has been approved and is now live for users!',
       'createdAt': FieldValue.serverTimestamp(),
       'isRead': false,
     });
   }
 
   // Admin Reject Campaign in Firestore & refund coins
-  Future<void> adminRejectCampaign(String campaignId, String createdBy, String title, num refundCost) async {
+  Future<void> adminRejectCampaign(
+    String campaignId,
+    String createdBy,
+    String title,
+    num refundCost,
+  ) async {
     await _db.collection('campaigns').doc(campaignId).update({
       'status': 'rejected',
       'rejectedAt': FieldValue.serverTimestamp(),
@@ -186,7 +214,8 @@ class FirestoreService {
     await _db.collection('notifications').add({
       'userId': createdBy,
       'title': 'Campaign Rejected ❌',
-      'body': 'Your campaign "$title" was rejected. $refundCost coins have been refunded to your wallet.',
+      'body':
+          'Your campaign "$title" was rejected. $refundCost coins have been refunded to your wallet.',
       'createdAt': FieldValue.serverTimestamp(),
       'isRead': false,
     });
@@ -201,7 +230,12 @@ class FirestoreService {
   }
 
   // Admin Approve Withdrawal in Firestore
-  Future<void> adminApproveWithdrawal(String withdrawalId, String userId, num amount, String method) async {
+  Future<void> adminApproveWithdrawal(
+    String withdrawalId,
+    String userId,
+    num amount,
+    String method,
+  ) async {
     await _db.collection('withdrawals').doc(withdrawalId).update({
       'status': 'approved',
       'processedAt': FieldValue.serverTimestamp(),
@@ -211,14 +245,19 @@ class FirestoreService {
     await _db.collection('notifications').add({
       'userId': userId,
       'title': 'Withdrawal Approved 🎉',
-      'body': 'Your payout of $amount coins via $method has been processed successfully!',
+      'body':
+          'Your payout of $amount coins via $method has been processed successfully!',
       'createdAt': FieldValue.serverTimestamp(),
       'isRead': false,
     });
   }
 
   // Admin Reject Withdrawal in Firestore & refund coins
-  Future<void> adminRejectWithdrawal(String withdrawalId, String userId, num amount) async {
+  Future<void> adminRejectWithdrawal(
+    String withdrawalId,
+    String userId,
+    num amount,
+  ) async {
     await _db.collection('withdrawals').doc(withdrawalId).update({
       'status': 'rejected',
       'processedAt': FieldValue.serverTimestamp(),
@@ -233,7 +272,8 @@ class FirestoreService {
     await _db.collection('notifications').add({
       'userId': userId,
       'title': 'Withdrawal Rejected ❌',
-      'body': 'Your payout request of $amount coins was rejected. The coins have been refunded to your wallet balance.',
+      'body':
+          'Your payout request of $amount coins was rejected. The coins have been refunded to your wallet balance.',
       'createdAt': FieldValue.serverTimestamp(),
       'isRead': false,
     });
@@ -263,6 +303,8 @@ class FirestoreService {
     required num amount,
     required String method,
     required String accountDetails,
+    String? telegramUsername,
+    String? telegramProofDetails,
   }) async {
     await _db.collection('withdrawals').add({
       'userId': userId,
@@ -271,6 +313,11 @@ class FirestoreService {
       'amount': amount,
       'method': method,
       'accountDetails': accountDetails,
+      if (telegramUsername != null) 'telegramUsername': telegramUsername,
+      if (telegramProofDetails != null)
+        'telegramProofDetails': telegramProofDetails,
+      if (telegramUsername != null && telegramProofDetails != null)
+        'telegramProofSubmitted': true,
       'status': 'pending',
       'requestedAt': FieldValue.serverTimestamp(),
     });
@@ -285,8 +332,11 @@ class FirestoreService {
       await _db.collection('task_attempts').add({
         'campaignId': campaign.id,
         'workerId': workerId,
+        'campaignTitle': campaign.title,
+        'campaignType': campaign.type,
         'earnedCoin': reward,
         'completedAt': FieldValue.serverTimestamp(),
+        'status': 'paid',
       });
 
       // 2. Increment completedWorkers in campaign
@@ -305,6 +355,181 @@ class FirestoreService {
     }
   }
 
+  Future<void> submitTaskProof(
+    Campaign campaign,
+    String workerId,
+    String proof, {
+    String? screenshotUrl,
+    String? workerEmail,
+    int holdingHours = 24,
+  }) async {
+    final payoutAt = DateTime.now().add(Duration(hours: holdingHours));
+    await _db.collection('task_attempts').add({
+      'campaignId': campaign.id,
+      'workerId': workerId,
+      'workerEmail': workerEmail ?? '',
+      'campaignTitle': campaign.title,
+      'campaignType': campaign.type,
+      'earnedCoin': campaign.rewardCoin,
+      'proof': proof,
+      if (screenshotUrl != null && screenshotUrl.isNotEmpty)
+        'screenshotUrl': screenshotUrl,
+      'status': 'pending',
+      'completedAt': FieldValue.serverTimestamp(),
+      'submittedAt': FieldValue.serverTimestamp(),
+      'payoutAt': Timestamp.fromDate(payoutAt),
+    });
+    await _db.collection('campaigns').doc(campaign.id).update({
+      'completedWorkers': FieldValue.increment(1),
+    });
+  }
+
+  Future<void> settleDueTaskRewards(String workerId) async {
+    try {
+      final snapshot = await _db
+          .collection('task_attempts')
+          .where('workerId', isEqualTo: workerId)
+          .get();
+
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        if ((data['status'] ?? 'paid') != 'pending') continue;
+
+        final payoutAt = data['payoutAt'];
+        if (payoutAt is! Timestamp) continue;
+        if (payoutAt.toDate().isAfter(DateTime.now())) continue;
+
+        final reward = _parseDouble(data['earnedCoin'], 0.3);
+        final title = data['campaignTitle'] ?? 'Apps Work';
+
+        await _db.runTransaction((transaction) async {
+          final fresh = await transaction.get(doc.reference);
+          if (fresh.data()?['status'] != 'pending') return;
+          transaction.update(doc.reference, {
+            'status': 'paid',
+            'paidAt': FieldValue.serverTimestamp(),
+          });
+          transaction.update(_db.collection('users').doc(workerId), {
+            'coin': FieldValue.increment(reward),
+          });
+        });
+
+        try {
+          await _db.collection('notifications').add({
+            'userId': workerId,
+            'title': 'Task Reward Credited! 🎉',
+            'body':
+                'Your reward of +$reward Cent for "$title" has been approved and added to your balance.',
+            'createdAt': FieldValue.serverTimestamp(),
+            'isRead': false,
+          });
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
+  Future<Map<String, dynamic>?> getTaskAttemptForCampaign(
+    String workerId,
+    String campaignId,
+  ) async {
+    try {
+      final snapshot = await _db
+          .collection('task_attempts')
+          .where('workerId', isEqualTo: workerId)
+          .where('campaignId', isEqualTo: campaignId)
+          .limit(1)
+          .get();
+      if (snapshot.docs.isNotEmpty) {
+        final doc = snapshot.docs.first;
+        final data = doc.data();
+        data['id'] = doc.id;
+        return data;
+      }
+    } catch (e) {
+      debugPrint('Error getting task attempt: $e');
+    }
+    return null;
+  }
+
+  Stream<QuerySnapshot> getAllPendingTaskAttempts() {
+    return _db
+        .collection('task_attempts')
+        .where('status', isEqualTo: 'pending')
+        .snapshots();
+  }
+
+  Future<void> approveTaskAttempt(String attemptDocId) async {
+    final docRef = _db.collection('task_attempts').doc(attemptDocId);
+    final doc = await docRef.get();
+    if (!doc.exists) return;
+    final data = doc.data()!;
+    if (data['status'] != 'pending') return;
+    final workerId = data['workerId']?.toString() ?? '';
+    final reward = _parseDouble(data['earnedCoin'], 0.3);
+    final title = data['campaignTitle'] ?? 'Apps Work';
+
+    await _db.runTransaction((transaction) async {
+      transaction.update(docRef, {
+        'status': 'paid',
+        'paidAt': FieldValue.serverTimestamp(),
+      });
+      if (workerId.isNotEmpty) {
+        transaction.update(_db.collection('users').doc(workerId), {
+          'coin': FieldValue.increment(reward),
+        });
+      }
+    });
+
+    if (workerId.isNotEmpty) {
+      try {
+        await _db.collection('notifications').add({
+          'userId': workerId,
+          'title': 'Task Proof Approved! 🎉',
+          'body':
+              'Your proof for "$title" has been approved! +$reward Cent added to your balance.',
+          'createdAt': FieldValue.serverTimestamp(),
+          'isRead': false,
+        });
+      } catch (_) {}
+    }
+  }
+
+  Future<void> rejectTaskAttempt(String attemptDocId, String reason) async {
+    final docRef = _db.collection('task_attempts').doc(attemptDocId);
+    final doc = await docRef.get();
+    if (!doc.exists) return;
+    final data = doc.data()!;
+    final workerId = data['workerId']?.toString() ?? '';
+    final title = data['campaignTitle'] ?? 'Apps Work';
+    final campaignId = data['campaignId']?.toString() ?? '';
+
+    await docRef.update({
+      'status': 'rejected',
+      'rejectReason': reason,
+      'rejectedAt': FieldValue.serverTimestamp(),
+    });
+
+    if (campaignId.isNotEmpty) {
+      try {
+        await _db.collection('campaigns').doc(campaignId).update({
+          'completedWorkers': FieldValue.increment(-1),
+        });
+      } catch (_) {}
+    }
+
+    if (workerId.isNotEmpty) {
+      try {
+        await _db.collection('notifications').add({
+          'userId': workerId,
+          'title': 'Task Proof Rejected',
+          'body': 'Your proof for "$title" was not approved: $reason',
+          'createdAt': FieldValue.serverTimestamp(),
+          'isRead': false,
+        });
+      } catch (_) {}
+    }
+  }
+
   // Deduct coins from user balance
   Future<void> deductCoins(String userId, num amount) async {
     await _db.collection('users').doc(userId).update({
@@ -319,11 +544,11 @@ class FirestoreService {
         .where('workerId', isEqualTo: workerId)
         .snapshots()
         .map((snapshot) {
-      return snapshot.docs.map((doc) => doc.data()['campaignId'] as String).toList();
-    });
+          return snapshot.docs
+              .map((doc) => doc.data()['campaignId'] as String)
+              .toList();
+        });
   }
-
-
 
   // ==========================================
   // NOTIFICATIONS
@@ -378,7 +603,14 @@ class FirestoreService {
   // SUPPORT TICKETS
   // ==========================================
 
-  Future<void> createSupportTicket(String userId, String userName, String userEmail, String category, String subject, String message) async {
+  Future<void> createSupportTicket(
+    String userId,
+    String userName,
+    String userEmail,
+    String category,
+    String subject,
+    String message,
+  ) async {
     await _db.collection('support_tickets').add({
       'userId': userId,
       'userName': userName,
@@ -399,7 +631,9 @@ class FirestoreService {
         .where('userId', isEqualTo: userId)
         .snapshots()
         .map((snapshot) {
-          final tickets = snapshot.docs.map<SupportTicket>((doc) => _mapToSupportTicket(doc)).toList();
+          final tickets = snapshot.docs
+              .map<SupportTicket>((doc) => _mapToSupportTicket(doc))
+              .toList();
           tickets.sort((a, b) => b.createdAt.compareTo(a.createdAt));
           return tickets;
         });
@@ -410,7 +644,11 @@ class FirestoreService {
         .collection('support_tickets')
         .orderBy('createdAt', descending: true)
         .snapshots()
-        .map((snapshot) => snapshot.docs.map<SupportTicket>((doc) => _mapToSupportTicket(doc)).toList());
+        .map(
+          (snapshot) => snapshot.docs
+              .map<SupportTicket>((doc) => _mapToSupportTicket(doc))
+              .toList(),
+        );
   }
 
   Future<void> adminReplyTicket(String ticketId, String replyMessage) async {
@@ -445,9 +683,8 @@ class FirestoreService {
 
   // Helper to seed categories if empty
   Future<void> seedCategoriesIfEmpty() async {
-    final snapshot = await _db.collection('categories').limit(1).get();
-    if (snapshot.docs.isEmpty) {
       final defaultTags = [
+        'Apps Install',
         'Facebook Like',
         'Facebook Comment',
         'Facebook Share',
@@ -461,9 +698,8 @@ class FirestoreService {
         'Telegram Join',
       ];
       for (var tag in defaultTags) {
-        await _db.collection('categories').add({'name': tag});
+        await ensureCategoryExists(tag);
       }
-    }
   }
 
   // Quick helper to seed dummy data if collection is empty
@@ -477,7 +713,8 @@ class FirestoreService {
           'type': 'Facebook Like',
           'rewardCoin': 0.3,
           'stayTime': 20,
-          'instruction': '1. Click start.\n2. Like the linked post.\n3. Stay at least 20 seconds.\n4. Return and claim 0.3¢.',
+          'instruction':
+              '1. Click start.\n2. Like the linked post.\n3. Stay at least 20 seconds.\n4. Return and claim 0.3¢.',
           'status': 'active',
           'createdBy': 'admin',
           'createdAt': FieldValue.serverTimestamp(),
@@ -493,7 +730,8 @@ class FirestoreService {
           'type': 'YouTube Like',
           'rewardCoin': 0.3,
           'stayTime': 30,
-          'instruction': '1. Open link in YouTube.\n2. Watch for 30s.\n3. Like and subscribe.\n4. Return to claim 0.3¢.',
+          'instruction':
+              '1. Open link in YouTube.\n2. Watch for 30s.\n3. Like and subscribe.\n4. Return to claim 0.3¢.',
           'status': 'active',
           'createdBy': 'admin',
           'createdAt': FieldValue.serverTimestamp(),
@@ -509,7 +747,8 @@ class FirestoreService {
           'type': 'Website Visit',
           'rewardCoin': 0.3,
           'stayTime': 20,
-          'instruction': '1. Visit the blog site.\n2. Scroll through the article.\n3. Wait 20 seconds.\n4. Return to claim 0.3¢.',
+          'instruction':
+              '1. Visit the blog site.\n2. Scroll through the article.\n3. Wait 20 seconds.\n4. Return to claim 0.3¢.',
           'status': 'active',
           'createdBy': 'admin',
           'createdAt': FieldValue.serverTimestamp(),

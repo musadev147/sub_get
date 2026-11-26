@@ -36,7 +36,12 @@ class _LoginScreenState extends State<LoginScreen> {
       try {
         await AuthService().loginWithEmailPassword(email, password);
         if (mounted) {
-          Navigator.pushReplacementNamed(context, '/home');
+          Navigator.pushReplacementNamed(
+            context,
+            email.trim().toLowerCase() == 'admin@admin.com'
+                ? '/admin_portal'
+                : '/home',
+          );
         }
       } catch (e) {
         if (mounted) {
